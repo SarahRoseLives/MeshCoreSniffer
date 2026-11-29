@@ -858,6 +858,75 @@ std::string saveFileDialog(const char* title, const char* filter, const char* de
     if (!GetSaveFileNameW(&ofn)) return {};
     return toUtf8(file);
 }
+#elif defined(__APPLE__)
+namespace {
+
+std::string appleScriptQuote(const std::string& s)
+{
+    std::string o = "\"";
+    for (char c : s) {
+        if (c == '"' || c == '\\') {
+            o.push_back('\\');
+            o.push_back(c);
+        } else if (c == '\n') {
+            o += "\\n";
+        } else if (c == '\r') {
+            o += "\\r";
+        } else {
+            o.push_back(c);
+        }
+    }
+    o.push_back('"');
+    return o;
+}
+
+std::string runAppleScriptChooser(const std::string& script)
+{
+    std::string quoted = "'";
+    for (char c : script) {
+        if (c == '\'')
+            quoted += "'\\''";
+        else
+            quoted.push_back(c);
+    }
+    quoted.push_back('\'');
+    const std::string cmd = "osascript -e " + quoted + " 2>/dev/null";
+    FILE* f = ::popen(cmd.c_str(), "r");
+    if (!f) return {};
+    char buf[2048];
+    std::string out;
+    if (std::fgets(buf, sizeof(buf), f)) out = buf;
+    const int rc = ::pclose(f);
+    if (rc != 0) return {};
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
+}
+
+} // namespace
+
+std::string openFileDialog(const char* title, const char*, const char*)
+{
+    std::string script = "try\n";
+    script += "  set chosenFile to choose file";
+    if (title && *title) script += " with prompt " + appleScriptQuote(title);
+    script += "\n  POSIX path of chosenFile\n";
+    script += "on error number -128\n  return \"\"\nend try";
+    return runAppleScriptChooser(script);
+}
+
+std::string saveFileDialog(const char* title, const char*, const char* defExt)
+{
+    std::string script = "try\n";
+    script += "  set chosenFile to choose file name";
+    if (title && *title) script += " with prompt " + appleScriptQuote(title);
+    script += "\n  POSIX path of chosenFile\n";
+    script += "on error number -128\n  return \"\"\nend try";
+    std::string p = runAppleScriptChooser(script);
+    if (!p.empty() && defExt && *defExt &&
+        std::filesystem::path(p).extension().empty())
+        p += std::string(".") + defExt;
+    return p;
+}
 #else
 namespace {
 

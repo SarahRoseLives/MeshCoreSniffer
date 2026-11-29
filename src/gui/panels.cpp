@@ -34,6 +34,17 @@ void openFolder(const std::string& dir)
 {
 #ifdef _WIN32
     ShellExecuteA(nullptr, "open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+    std::string quoted = "'";
+    for (char c : dir) {
+        if (c == '\'')
+            quoted += "'\\''";
+        else
+            quoted.push_back(c);
+    }
+    quoted.push_back('\'');
+    const std::string cmd = "open " + quoted + " >/dev/null 2>&1 &";
+    std::system(cmd.c_str());
 #else
     std::string quoted = "'";
     for (char c : dir) {
